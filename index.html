@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Write & Hear! Kids Word Game</title>
+  <!-- Load Tesseract.js v5 for in-browser handwriting recognition -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: "Comic Sans MS", "Chalkboard SE", "Segoe UI", sans-serif;
+      background-color: #f0f8ff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      color: #2c3e50;
+    }
+    h1 {
+      margin: 4px 0 12px;
+      font-size: 1.8rem;
+      color: #ff6b6b;
+      text-align: center;
+    }
+    .top-bar {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    select {
+      font-size: 1.1rem;
+      padding: 8px 14px;
+      border-radius: 12px;
+      border: 3px solid #4ecdc4;
+      background: white;
+      font-family: inherit;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .colors {
+      display: flex;
+      gap: 8px;
+    }
+    .color-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 3px solid white;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+      cursor: pointer;
+      transition: transform 0.1s;
+    }
+    .color-btn.active {
+      transform: scale(1.2);
+      border-color: #2c3e50;
+    }
+    .canvas-wrapper {
+      position: relative;
+      width: 100%;
+      max-width: 650px;
+      background: #ffffff;
+      border: 5px solid #4ecdc4;
+      border-radius: 20px;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.1);
+      overflow: hidden;
+      touch-action: none; /* Prevents scrolling while drawing on tablets/phones */
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 280px;
+      cursor: crosshair;
+    }
+    .controls {
+      display: flex;
+      gap: 14px;
+      margin-top: 16px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    button.action-btn {
+      font-family: inherit;
+      font-size: 1.25rem;
+      font-weight: bold;
+      padding: 14px 24px;
+      border: none;
+      border-radius: 16px;
+      cursor: pointer;
+      box-shadow: 0 4px 0 rgba(0,0,0,0.15);
+      transition: transform 0.1s;
+    }
+    button.action-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 rgba(0,0,0,0.15);
+    }
+    #clearBtn {
+      background-color: #ff6b6b;
+      color: white;
+    }
+    #readBtn {
+      background-color: #ffe66d;
+      color: #2c3e50;
+    }
+    #speakBtn {
+      background-color: #1dd1a1;
+      color: white;
+    }
+    #speakBtn:disabled {
+      background-color: #bdc3c7;
+      cursor: not-allowed;
+    }
+    .result-box {
+      margin-top: 18px;
+      padding: 16px 28px;
+      background: white;
+      border: 4px dashed #ffe66d;
+      border-radius: 20px;
+      min-width: 260px;
+      text-align: center;
+      cursor: pointer;
+    }
+    .status-text {
+      font-size: 0.95rem;
+      color: #7f8c8d;
+      margin-bottom: 4px;
+    }
+    .recognized-word {
+      font-size: 2.6rem;
+      font-weight: bold;
+      color: #2c3e50;
+      min-height: 3.2rem;
+      letter-spacing: 2px;
+    }
+    .hint {
+      margin-top: 10px;
+      font-size: 0.9rem;
+      color: #7f8c8d;
+      text-align: center;
+      max-width: 500px;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>✏️ Write &amp; Hear!</h1>
+
+  <div class="top-bar">
+    <select id="langSelect" aria-label="Choose Language">
+      <option value="eng|en-US">🇺🇸 English</option>
+      <option value="spa|es-ES">🇪🇸 Español</option>
+      <option value="fra|fr-FR">🇫🇷 Français</option>
+      <option value="deu|de-DE">🇩🇪 Deutsch</option>
+    </select>
+
+    <div class="colors" id="colorPicker">
+      <button class="color-btn active" style="background:#2c3e50" data-color="#2c3e50" aria-label="Black"></button>
+      <button class="color-btn" style="background:#e74c3c" data-color="#e74c3c" aria-label="Red"></button>
+      <button class="color-btn" style="background:#2980b9" data-color="#2980b9" aria-label="Blue"></button>
+      <button class="color-btn" style="background:#27ae60" data-color="#27ae60" aria-label="Green"></button>
+      <button class="color-btn" style="background:#8e44ad" data-color="#8e44ad" aria-label="Purple"></button>
+    </div>
+  </div>
+
+  <div class="canvas-wrapper">
+    <canvas id="drawCanvas"></canvas>
+  </div>
+
+  <div class="controls">
+    <button id="clearBtn" class="action-btn">🗑️ Clear</button>
+    <button id="readBtn" class="action-btn">🔍 Read My Writing</button>
+    <button id="speakBtn" class="action-btn" disabled>🔊 Listen</button>
+  </div>
+
+  <div class="result-box" id="resultBox" title="Tap to hear again!">
+    <div class="status-text" id="statusText">Write a big, clear letter or word above!</div>
+    <div class="recognized-word" id="recognizedWord">—</div>
+  </div>
+
+  <div class="hint">
+    Tip: Write big, neat letters with a little space between them. Tap the word box or <strong>Listen</strong> to hear it spoken!
+  </div>
+
+  <script>
+    const canvas = document.getElementById('drawCanvas');
+    const ctx = canvas.getContext('2d');
+    const clearBtn = document.getElementById('clearBtn');
+    const readBtn = document.getElementById('readBtn');
+    const speakBtn = document.getElementById('speakBtn');
+    const resultBox = document.getElementById('resultBox');
+    const statusText = document.getElementById('statusText');
+    const recognizedWordEl = document.getElementById('recognizedWord');
+    const langSelect = document.getElementById('langSelect');
+    const colorBtns = document.querySelectorAll('.color-btn');
+
+    let isDrawing = false;
+    let currentColor = '#2c3e50';
+    let lastRecognizedText = '';
+
+    // Setup high-DPI crisp canvas with white background (needed for OCR)
+    function initCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = rect.width;
+      canvas.height = rect.height;
+      fillWhite();
+    }
+
+    function fillWhite() {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = currentColor;
+    }
+
+    window.addEventListener('resize', () => {
+      // Preserve drawing on resize if needed, or re-init cleanly
+      const temp = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      initCanvas();
+      ctx.putImageData(temp, 0, 0);
+    });
+    initCanvas();
+
+    // Color picker logic
+    colorBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        colorBtns.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentColor = btn.dataset.color;
+        ctx.strokeStyle = currentColor;
+      });
+    });
+
+    // Pointer Events (handles Mouse, Touch, and Apple Pencil/Stylus uniformly)
+    function getCoords(e) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top
+      };
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      isDrawing = true;
+      const { x, y } = getCoords(e);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      // Draw a dot in case they just tap
+      ctx.lineTo(x + 0.1, y + 0.1);
+      ctx.stroke();
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!isDrawing) return;
+      const { x, y } = getCoords(e);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+    });
+
+    canvas.addEventListener('pointerup', () => { isDrawing = false; });
+    canvas.addEventListener('pointerleave', () => { isDrawing = false; });
+
+    // Clear board
+    clearBtn.addEventListener('click', () => {
+      fillWhite();
+      lastRecognizedText = '';
+      recognizedWordEl.textContent = '—';
+      statusText.textContent = 'Board cleared! Write something new.';
+      speakBtn.disabled = true;
+    });
+
+    // Speak function using built-in browser Web Speech API
+    function speakText(text) {
+      if (!text) return;
+      window.speechSynthesis.cancel(); // Stop any current speech
+
+      const [, speechLang] = langSelect.value.split('|');
+      // Lowercase words of 2+ letters so TTS reads them as words ("cat", "zog")
+      // instead of spelling out all-caps acronyms ("C-A-T")
+      const formattedText = text.length > 1 ? text.toLowerCase() : text.toUpperCase();
+
+      const utterance = new SpeechSynthesisUtterance(formattedText);
+      utterance.lang = speechLang;
+      utterance.rate = 0.85; // Slightly slower for kids
+      utterance.pitch = 1.1; // Friendly tone
+      window.speechSynthesis.speak(utterance);
+    }
+
+    speakBtn.addEventListener('click', () => speakText(lastRecognizedText));
+    resultBox.addEventListener('click', () => speakText(lastRecognizedText));
+
+    // Recognize handwriting with Tesseract.js
+    readBtn.addEventListener('click', async () => {
+      const [ocrLang] = langSelect.value.split('|');
+      statusText.textContent = 'Reading your writing... (first time takes a few seconds)';
+      readBtn.disabled = true;
+
+      try {
+        const worker = await Tesseract.createWorker(ocrLang);
+        // Disable built-in dictionary so made-up words (like "zog" or "blorp") aren't autocorrected
+        await worker.setParameters({
+          load_system_dawg: '0',
+          load_freq_dawg: '0',
+          tessedit_pageseg_mode: Tesseract.PSM.SINGLE_LINE
+        });
+
+        const { data: { text } } = await worker.recognize(canvas);
+        await worker.terminate();
+
+        const cleaned = text.replace(/[^a-zA-ZÀ-ÿ0-9\s-]/g, '').trim();
+
+        if (cleaned) {
+          lastRecognizedText = cleaned;
+          recognizedWordEl.textContent = cleaned;
+          statusText.textContent = 'Tap below or press Listen to hear it!';
+          speakBtn.disabled = false;
+          speakText(cleaned); // Automatically speak it right away!
+        } else {
+          statusText.textContent = "Hmm, I couldn't read that. Try writing bigger and clearer!";
+          recognizedWordEl.textContent = '?';
+          speakBtn.disabled = true;
+        }
+      } catch (err) {
+        console.error(err);
+        statusText.textContent = 'Oops! Something went wrong reading the board.';
+      } finally {
+        readBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
