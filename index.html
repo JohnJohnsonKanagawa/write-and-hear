@@ -15,7 +15,7 @@
     body {
       margin: 0;
       padding: 16px;
-      font-family: "Comic Sans MS", "Chalkboard SE", "Segoe UI", sans-serif;
+      font-family: "Comic Sans MS", "Chalkboard SE", "Hiragino Maru Gothic ProN", "Segoe UI", sans-serif;
       background-color: #f0f8ff;
       display: flex;
       flex-direction: column;
@@ -73,7 +73,7 @@
       border-radius: 20px;
       box-shadow: 0 8px 20px rgba(0,0,0,0.1);
       overflow: hidden;
-      touch-action: none; /* Prevents scrolling while drawing on tablets/phones */
+      touch-action: none;
     }
     canvas {
       display: block;
@@ -156,10 +156,9 @@
 
   <div class="top-bar">
     <select id="langSelect" aria-label="Choose Language">
-      <option value="eng|en-US">🇺🇸 English</option>
-      <option value="spa|es-ES">🇪🇸 Español</option>
-      <option value="fra|fr-FR">🇫🇷 Français</option>
-      <option value="deu|de-DE">🇩🇪 Deutsch</option>
+      <option value="eng|en-US|latin">🇺🇸 English</option>
+      <option value="jpn|ja-JP|hiragana">🇯🇵 日本語 (ひらがな / Hiragana)</option>
+      <option value="jpn|ja-JP|katakana">🇯🇵 日本語 (カタカナ / Katakana)</option>
     </select>
 
     <div class="colors" id="colorPicker">
@@ -187,7 +186,7 @@
   </div>
 
   <div class="hint">
-    Tip: Write big, neat letters with a little space between them. Tap the word box or <strong>Listen</strong> to hear it spoken!
+    Tip: Write big, neat characters with a little space between them. Tap the word box or <strong>Listen</strong> to hear it spoken!
   </div>
 
   <script>
@@ -206,7 +205,6 @@
     let currentColor = '#2c3e50';
     let lastRecognizedText = '';
 
-    // Setup high-DPI crisp canvas with white background (needed for OCR)
     function initCanvas() {
       const rect = canvas.getBoundingClientRect();
       canvas.width = rect.width;
@@ -224,14 +222,12 @@
     }
 
     window.addEventListener('resize', () => {
-      // Preserve drawing on resize if needed, or re-init cleanly
       const temp = ctx.getImageData(0, 0, canvas.width, canvas.height);
       initCanvas();
       ctx.putImageData(temp, 0, 0);
     });
     initCanvas();
 
-    // Color picker logic
     colorBtns.forEach(btn => {
       btn.addEventListener('click', () => {
         colorBtns.forEach(b => b.classList.remove('active'));
@@ -241,7 +237,6 @@
       });
     });
 
-    // Pointer Events (handles Mouse, Touch, and Apple Pencil/Stylus uniformly)
     function getCoords(e) {
       const rect = canvas.getBoundingClientRect();
       return {
@@ -255,7 +250,6 @@
       const { x, y } = getCoords(e);
       ctx.beginPath();
       ctx.moveTo(x, y);
-      // Draw a dot in case they just tap
       ctx.lineTo(x + 0.1, y + 0.1);
       ctx.stroke();
     });
@@ -270,7 +264,6 @@
     canvas.addEventListener('pointerup', () => { isDrawing = false; });
     canvas.addEventListener('pointerleave', () => { isDrawing = false; });
 
-    // Clear board
     clearBtn.addEventListener('click', () => {
       fillWhite();
       lastRecognizedText = '';
@@ -279,35 +272,34 @@
       speakBtn.disabled = true;
     });
 
-    // Speak function using built-in browser Web Speech API
     function speakText(text) {
       if (!text) return;
-      window.speechSynthesis.cancel(); // Stop any current speech
+      window.speechSynthesis.cancel();
 
-      const [, speechLang] = langSelect.value.split('|');
-      // Lowercase words of 2+ letters so TTS reads them as words ("cat", "zog")
-      // instead of spelling out all-caps acronyms ("C-A-T")
-      const formattedText = text.length > 1 ? text.toLowerCase() : text.toUpperCase();
+      const [, speechLang, scriptType] = langSelect.value.split('|');
+      let formattedText = text;
+
+      if (scriptType === 'latin') {
+        formattedText = text.length > 1 ? text.toLowerCase() : text.toUpperCase();
+      }
 
       const utterance = new SpeechSynthesisUtterance(formattedText);
       utterance.lang = speechLang;
-      utterance.rate = 0.85; // Slightly slower for kids
-      utterance.pitch = 1.1; // Friendly tone
+      utterance.rate = 0.85;
+      utterance.pitch = 1.1;
       window.speechSynthesis.speak(utterance);
     }
 
     speakBtn.addEventListener('click', () => speakText(lastRecognizedText));
     resultBox.addEventListener('click', () => speakText(lastRecognizedText));
 
-    // Recognize handwriting with Tesseract.js
     readBtn.addEventListener('click', async () => {
-      const [ocrLang] = langSelect.value.split('|');
-      statusText.textContent = 'Reading your writing... (first time takes a few seconds)';
+      const [ocrLang, , scriptType] = langSelect.value.split('|');
+      statusText.textContent = 'Reading your writing... (first time in a new language takes a few seconds)';
       readBtn.disabled = true;
 
       try {
         const worker = await Tesseract.createWorker(ocrLang);
-        // Disable built-in dictionary so made-up words (like "zog" or "blorp") aren't autocorrected
         await worker.setParameters({
           load_system_dawg: '0',
           load_freq_dawg: '0',
@@ -317,14 +309,21 @@
         const { data: { text } } = await worker.recognize(canvas);
         await worker.terminate();
 
-        const cleaned = text.replace(/[^a-zA-ZÀ-ÿ0-9\s-]/g, '').trim();
+        let cleaned = '';
+        if (scriptType === 'hiragana') {
+          cleaned = text.replace(/[^\u3040-\u309Fー]/g, '').trim();
+        } else if (scriptType === 'katakana') {
+          cleaned = text.replace(/[^\u30A0-\u30FFー]/g, '').trim();
+        } else {
+          cleaned = text.replace(/[^a-zA-Z0-9\s-]/g, '').trim();
+        }
 
         if (cleaned) {
           lastRecognizedText = cleaned;
           recognizedWordEl.textContent = cleaned;
           statusText.textContent = 'Tap below or press Listen to hear it!';
           speakBtn.disabled = false;
-          speakText(cleaned); // Automatically speak it right away!
+          speakText(cleaned);
         } else {
           statusText.textContent = "Hmm, I couldn't read that. Try writing bigger and clearer!";
           recognizedWordEl.textContent = '?';
